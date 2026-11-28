@@ -1,10 +1,14 @@
-const char *version = "V2.5 du 08/08/2026";
+const char *version = "V2.6 du 28/11/2026";
 /**
  \brief Module Interface Utilisateur WIFI
 */
 // Copyright 2025 Espressif Systems (Shanghai) PTE LTD
 //
 // ne pas oublier l update du print version dans le setup
+// 28/11/2026 : V2.6, gestion des boundDevices avec noms logiques (named_devices.h, stockage NVS namespace "devices")
+//              commandes ZBNAMES* / ZBSETNAME*<rang>,<nom> / ZBSETEP*<rang>,<ep> / ZBDELNAME*<rang> / ZBDELDEV*<rang> / ZBON|ZBOFF|ZBTOG*<cible>
+//              cible = nom logique ou rang ; reponses SENDNAMES* / SENDDEV* / DEVNAME*ERR|OK
+//              endpoint 255 (0xFF) de la table de binding ZDO -> endpoint effectif 1 par defaut (ZBSETEP pour forcer)
 // 08/08/2026 : V2.5, ajout commande DSPTIME* pour log du date-time
 // 14/07/2026 : V2.4, amelioration DISPLAY*, envoie datetime chaque minute sur WIFI
 // 15/03/2026 : V2.1, ajout du bouton button1 en parallele de button (BOOT_PIN) pour montage sur dessus de boitier
@@ -112,6 +116,8 @@ typedef struct full_device_array_s {
   } full_device_array_t ;
 full_device_array_t full_device_array[Max_Device];    // contient un zigbee device associé a un nom logique utilisateur
 int nb_full_device_array = 0;                         // contient le nombre de position stockees dans full_device_array
+// Gestion de la liste des devices (full_device_array) + NVS + commandes par nom logique
+#include "named_devices.h"
 
 /********************* Callbacks Zigbee ***************************/
 
@@ -149,49 +155,21 @@ void printIEEEAddress(const uint8_t *ieee_addr) {
         Serial.print(ieee_addr[i], HEX); if ( i>0 ) { Serial.print(':'); }
       }
     }
-// Gestion de la liste des devices (full_device_array)
-int addDevice (uint8_t endpoint, esp_zb_ieee_addr_t IeeeAdr, String DevName){    // add a new device in full_device_array, return Device_Rank in full_device_array
-  int rank=-1;
-  return (rank);
-  }
-int delDevice (uint8_t DevRank) {   // remove a device from full_device_array, return Device_Rank removed from full_device_array
-  int result = -1;
-  return(result);
-  }
-int isNameExists(String DevName) { // return rank n if DeviceName exists in full-device_array, else return -1
-  int rank=-1;
-  return (rank);
-  }
-int isDevExists(uint8_t endpoint, esp_zb_ieee_addr_t IeeeAdr) { // return rank n if Device exists in full-device_array, else return -1
-  int rank=-1;
-  return (rank);
-  }
-String getDevName (uint8_t DevRank) { // return DevName of rank from full_device_array, elsewise Null
-  String result="";
-  return (result);
-  }
-//
 void display_config() {
   // Print bound devices
     zbSwitch.printBoundDevices(Serial);
-    Serial.println("bound_devices = "); 
-    // Affichage des appareils liés
-    std::list<zb_device_params_t *> boundDevices = zbSwitch.getBoundDevices();
-    // Parcourt la liste et affiche les informations
-    int deviceCount = 0;
-    for (auto it = boundDevices.begin(); it != boundDevices.end(); ++it) {
-      zb_device_params_t *device = *it;
-      // load full_device_array with boundDevices
-      int rank = isDevExists(device->endpoint,device->ieee_addr);
-      if (rank == -1) {
-        rank = addDevice( device->endpoint,  device->ieee_addr, "");  // add device to full_device_array
+    // synchro additive des boundDevices vers full_device_array (les devices absents de la stack sont conserves)
+    syncBoundDevices();
+    Serial.println("full_device_array = ");
+    for (int r = 0; r < Max_Device; r++) {
+      if (isSlotUsed(r)) {
+        Serial.print("Device "); Serial.print(r);
+        Serial.print(", name = '"); Serial.print(full_device_array[r].ihm_name); Serial.print("'");
+        Serial.print(", endPoint = "); Serial.print(full_device_array[r].bound_device.endpoint);
+        Serial.print(", short_addr = 0x"); Serial.print(full_device_array[r].bound_device.short_addr, HEX);
+        Serial.print(", ieee_addr = "); printIEEEAddress(full_device_array[r].bound_device.ieee_addr);
+        Serial.print(", bound = "); Serial.println(isDeviceBound(r) ? "oui" : "non");
       }
-      // rank = device rank in full_device_array
-      Serial.print("Appareil "); Serial.print(deviceCount++);
-      Serial.print(", endPoint = "); Serial.print(device->endpoint);
-      Serial.print(", short_addr = 0x"); Serial.print(device->short_addr, HEX); 
-      Serial.print(", ieee_addr = "); printIEEEAddress(device->ieee_addr);
-      Serial.println();
     }
 
     Serial.println("Configured Lights :");
@@ -263,6 +241,92 @@ int ExecCommande(String commande) {
     else if (action.startsWith("ZBDEVTOG*")) {    // commande TOGGLE, format : "ZBDEVTOG*1"
       zbSwitch.lightToggle(device_array[device_number].endpoint, device_array[device_number].ieee_addr);
       }
+  }
+  else if (action.startsWith("ZBNAMES*")) {          // liste des devices connus (NVS) avec etat bound, reponse : SENDNAMES*<nb> + SENDDEV*...
+    syncBoundDevices();
+    texte=";"+SRC+";SENDNAMES*"+String(countNamedDevices());
+    serial_write(texte);
+    for (int r=0; r<Max_Device; r++) {
+      if (isSlotUsed(r)) { texte=";"+SRC+";"+formatDevLine(r); serial_write(texte); MyDelay(20); }
+    }
+  }
+  else if (action.startsWith("ZBSETNAME*")) {        // nommer/modifier un device, format : "ZBSETNAME*<rang>,<nom>"
+    String params=action.substring(10);
+    int c=params.indexOf(',');
+    int rank=-1; String nom="";
+    if (c>0) { rank=params.substring(0,c).toInt(); nom=params.substring(c+1); nom.trim(); }
+    String err="";
+    if (c<=0 || !isSlotUsed(rank)) { err="NO_DEV"; }
+    else if (!isValidDevName(nom)) { err="BAD_NAME"; }
+    else if (isNameExists(nom)!=-1 && isNameExists(nom)!=rank) { err="NAME_EXISTS"; }
+    if (err!="") {
+      texte=";"+SRC+";DEVNAME*ERR,"+err+","+String(rank); serial_write(texte);
+      log_to_wifi("Zigbee: ZBSETNAME erreur "+err+" rang="+String(rank));
+    } else {
+      full_device_array[rank].ihm_name=nom;
+      storeNamedDevice(rank);   // persistance NVS
+      texte=";"+SRC+";"+formatDevLine(rank); serial_write(texte);   // ack SENDDEV*
+      log_to_wifi("Zigbee: device "+String(rank)+" nomme '"+nom+"'");
+    }
+  }
+  else if (action.startsWith("ZBSETEP*")) {          // force l'endpoint d'un device, format : "ZBSETEP*<rang>,<ep>", persiste en NVS
+    String params=action.substring(8);
+    int c=params.indexOf(',');
+    int rank=-1; int ep=-1;
+    if (c>0) { rank=params.substring(0,c).toInt(); ep=params.substring(c+1).toInt(); }
+    if (c<=0 || !isSlotUsed(rank) || ep<1 || ep>254) {
+      texte=";"+SRC+";DEVNAME*ERR,BAD_EP,"+String(rank); serial_write(texte);
+      log_to_wifi("Zigbee: ZBSETEP erreur BAD_EP rang="+String(rank));
+    } else {
+      setDeviceEndpoint(rank, (uint8_t)ep);
+      texte=";"+SRC+";"+formatDevLine(rank); serial_write(texte);   // ack SENDDEV*
+      log_to_wifi("Zigbee: device "+String(rank)+" endpoint="+String(ep));
+    }
+  }
+  else if (action.startsWith("ZBDELNAME*")) {        // efface le nom logique, garde l'entree NVS, format : "ZBDELNAME*<rang>"
+    int rank=action.substring(10).toInt();
+    if (isSlotUsed(rank)) {
+      full_device_array[rank].ihm_name="";
+      storeNamedDevice(rank);
+      texte=";"+SRC+";"+formatDevLine(rank); serial_write(texte);
+    } else {
+      texte=";"+SRC+";DEVNAME*ERR,NO_DEV,"+String(rank); serial_write(texte);
+    }
+  }
+  else if (action.startsWith("ZBDELDEV*")) {         // supprime le device (RAM + NVS), format : "ZBDELDEV*<rang>"
+    int rank=action.substring(9).toInt();
+    if (delDevice(rank)!=-1) {
+      texte=";"+SRC+";DEVNAME*OK,DELDEV,"+String(rank); serial_write(texte);
+      log_to_wifi("Zigbee: device "+String(rank)+" supprime de la NVS");
+    } else {
+      texte=";"+SRC+";DEVNAME*ERR,NO_DEV,"+String(rank); serial_write(texte);
+    }
+  }
+  else if (action.startsWith("ZBON*") || action.startsWith("ZBOFF*") || action.startsWith("ZBTOG*")) {
+    // commande on/off/toggle sur nom logique ou rang, format : "ZBON*<cible>" / "ZBOFF*<cible>" / "ZBTOG*<cible>"
+    String cible;
+    if (action.startsWith("ZBON*")) { cible=action.substring(5); }
+    else if (action.startsWith("ZBOFF*")) { cible=action.substring(6); }
+    else { cible=action.substring(6); }
+    int rank=resolveTarget(cible);
+    if (rank==-1) {
+      texte=";"+SRC+";DEVNAME*ERR,NOT_FOUND,"+cible; serial_write(texte);
+      log_to_wifi("Zigbee: cible inconnue '"+cible+"'");
+    } else {
+      String label = (full_device_array[rank].ihm_name.length()>0) ? full_device_array[rank].ihm_name : String(rank);
+      if (!isDeviceBound(rank)) { log_to_wifi("Zigbee: "+label+" absent de la stack, commande envoyee"); }
+      uint8_t ep=getCmdEndpoint(rank);   // endpoint effectif (1 par defaut si binding 64 bits sans endpoint)
+      if (action.startsWith("ZBON*")) {
+        zbSwitch.lightOn(ep, full_device_array[rank].bound_device.ieee_addr);
+        log_to_wifi("Zigbee: "+label+" ON");
+      } else if (action.startsWith("ZBOFF*")) {
+        zbSwitch.lightOff(ep, full_device_array[rank].bound_device.ieee_addr);
+        log_to_wifi("Zigbee: "+label+" OFF");
+      } else {
+        zbSwitch.lightToggle(ep, full_device_array[rank].bound_device.ieee_addr);
+        log_to_wifi("Zigbee: "+label+" TOGGLE");
+      }
+    }
   }
   else if (action.startsWith("DSPTIME*")) { logLocalTime(); }    // display time on monitor
   else { 
@@ -359,6 +423,7 @@ void setup() {
 
   // Initialize Preferences - to save data permanently on eeprom memory
   prefs.begin("lights", false);  // false=read/write mode, space name="lights"
+  loadNamedDevices();            // charge full_device_array depuis la NVS (namespace "devices")
 
   // Load saved light parameters
   //loadLightParams(&light_1, 1); loadLightParams(&light_2, 2); loadLightParams(&light_3, 3); 
@@ -429,6 +494,7 @@ void setup() {
     delay(100);
   }
   Serial.println("Connected to network");
+  syncBoundDevices();  // synchro additive des boundDevices vers full_device_array (nouveaux devices appaires)
   // lightoff all devices
   Serial.println("  --> SIG Input : All Lights OFF");
   zbSwitch.lightOff();
@@ -464,7 +530,7 @@ void loop() {
     }
     // Print bound devices
     //Serial.println("Bound devices:");
-    //zbSwitch.printBoundDevices(Serial);
+    zbSwitch.printBoundDevices(Serial);
     //display_config() ;
     Serial.println("  --> SIG Input : All Lights Toggle");
       zbSwitch.lightToggle();

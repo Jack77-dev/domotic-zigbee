@@ -9,6 +9,7 @@ Basé sur l'exemple Espressif `Zigbee_On_Off_MultiSwitch` (JC V2), renommé en `
 ```
 zigbee-interface/
 ├── zigbee-interface.ino   (sketch principal)
+├── named_devices.h        (boundDevices + noms logiques, stockage NVS)
 ├── ZigbeeHandlers.cpp
 ├── serial_management.h    (liaison série avec l'autre ESP32-C6 WiFi)
 └── ci.json
@@ -17,6 +18,35 @@ zigbee-interface/
 > Pour l'IDE Arduino : ouvrir le dossier `zigbee-interface/` (le nom du dossier
 > doit correspondre au fichier .ino). Sélectionner la carte ESP32-C6 et le mode
 > Zigbee ZCZR (voir ci-dessous).
+
+## BoundDevices et noms logiques (V2.6, 28/11/2026)
+
+Chaque boundDevice de `zbSwitch` est associé à un **nom logique** (ex. `Salon`),
+stocké en NVS (namespace `devices`, clé `dev_<rang>`, rang = index dans
+`full_device_array`). La synchro avec la stack Zigbee est **additive** : un
+device temporairement absent de la stack garde son entrée NVS et son nom ;
+seule la commande `ZBDELDEV*` supprime une entrée.
+
+Noms logiques : ASCII imprimable, 1 à 23 caractères, sans `;` `*` `,` `_`,
+non purement numérique (ambiguïté avec un rang).
+
+Commandes reçues sur la liaison série (format `SRC;ACTION`, ex. depuis WIFI) :
+
+| Commande | Effet | Réponse |
+|---|---|---|
+| `ZBNAMES*` | liste des devices connus (NVS) + état bound | `SENDNAMES*<nb>` puis `SENDDEV*<rang>,<ep>,<ieee_hex>,<nom>,<present>` |
+| `ZBSETNAME*<rang>,<nom>` | nomme/modifie un device (persisté en NVS) | `SENDDEV*...` ou `DEVNAME*ERR,<code>,<rang>` |
+| `ZBSETEP*<rang>,<ep>` | force l'endpoint du device (persisté en NVS, 1..254) | `SENDDEV*...` ou `DEVNAME*ERR,BAD_EP,<rang>` |
+| `ZBDELNAME*<rang>` | efface le nom (garde l'entrée NVS) | `SENDDEV*...` |
+| `ZBDELDEV*<rang>` | supprime le device (RAM + NVS) | `DEVNAME*OK,DELDEV,<rang>` |
+| `ZBON*<cible>` / `ZBOFF*<cible>` / `ZBTOG*<cible>` | commande on/off/toggle, `cible` = nom logique ou rang | log `DISPLAY*` vers WIFI, `DEVNAME*ERR,NOT_FOUND,<cible>` si inconnu |
+
+Codes d'erreur `DEVNAME*ERR` : `NO_DEV`, `BAD_NAME`, `NAME_EXISTS`, `NOT_FOUND`, `BAD_EP`.
+
+> **Note endpoint** : la table de binding ZDO renvoie `dst_endp = 0xFF` (255) et
+> `short_addr = 0xFFFF` pour les bindings 64 bits (IEEE). L'IEEE est donc la clé
+> fiable. Pour les commandes, si l'endpoint stocké vaut 255, l'endpoint effectif
+> utilisé est **1** par défaut ; `ZBSETEP*<rang>,<ep>` permet de forcer la valeur.
 
 ---
 
