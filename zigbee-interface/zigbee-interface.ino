@@ -530,7 +530,7 @@ void loop() {
     }
     // Print bound devices
     //Serial.println("Bound devices:");
-    //zbSwitch.printBoundDevices(Serial);
+    zbSwitch.printBoundDevices(Serial);
     //display_config() ;
     Serial.println("  --> SIG Input : All Lights Toggle");
       zbSwitch.lightToggle();
