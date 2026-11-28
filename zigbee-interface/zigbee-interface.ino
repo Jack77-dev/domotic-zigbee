@@ -6,8 +6,9 @@ const char *version = "V2.6 du 28/11/2026";
 //
 // ne pas oublier l update du print version dans le setup
 // 28/11/2026 : V2.6, gestion des boundDevices avec noms logiques (named_devices.h, stockage NVS namespace "devices")
-//              commandes ZBNAMES* / ZBSETNAME*<rang>,<nom> / ZBDELNAME*<rang> / ZBDELDEV*<rang> / ZBON|ZBOFF|ZBTOG*<cible>
+//              commandes ZBNAMES* / ZBSETNAME*<rang>,<nom> / ZBSETEP*<rang>,<ep> / ZBDELNAME*<rang> / ZBDELDEV*<rang> / ZBON|ZBOFF|ZBTOG*<cible>
 //              cible = nom logique ou rang ; reponses SENDNAMES* / SENDDEV* / DEVNAME*ERR|OK
+//              endpoint 255 (0xFF) de la table de binding ZDO -> endpoint effectif 1 par defaut (ZBSETEP pour forcer)
 // 08/08/2026 : V2.5, ajout commande DSPTIME* pour log du date-time
 // 14/07/2026 : V2.4, amelioration DISPLAY*, envoie datetime chaque minute sur WIFI
 // 15/03/2026 : V2.1, ajout du bouton button1 en parallele de button (BOOT_PIN) pour montage sur dessus de boitier
@@ -268,6 +269,20 @@ int ExecCommande(String commande) {
       log_to_wifi("Zigbee: device "+String(rank)+" nomme '"+nom+"'");
     }
   }
+  else if (action.startsWith("ZBSETEP*")) {          // force l'endpoint d'un device, format : "ZBSETEP*<rang>,<ep>", persiste en NVS
+    String params=action.substring(8);
+    int c=params.indexOf(',');
+    int rank=-1; int ep=-1;
+    if (c>0) { rank=params.substring(0,c).toInt(); ep=params.substring(c+1).toInt(); }
+    if (c<=0 || !isSlotUsed(rank) || ep<1 || ep>254) {
+      texte=";"+SRC+";DEVNAME*ERR,BAD_EP,"+String(rank); serial_write(texte);
+      log_to_wifi("Zigbee: ZBSETEP erreur BAD_EP rang="+String(rank));
+    } else {
+      setDeviceEndpoint(rank, (uint8_t)ep);
+      texte=";"+SRC+";"+formatDevLine(rank); serial_write(texte);   // ack SENDDEV*
+      log_to_wifi("Zigbee: device "+String(rank)+" endpoint="+String(ep));
+    }
+  }
   else if (action.startsWith("ZBDELNAME*")) {        // efface le nom logique, garde l'entree NVS, format : "ZBDELNAME*<rang>"
     int rank=action.substring(10).toInt();
     if (isSlotUsed(rank)) {
@@ -300,14 +315,15 @@ int ExecCommande(String commande) {
     } else {
       String label = (full_device_array[rank].ihm_name.length()>0) ? full_device_array[rank].ihm_name : String(rank);
       if (!isDeviceBound(rank)) { log_to_wifi("Zigbee: "+label+" absent de la stack, commande envoyee"); }
+      uint8_t ep=getCmdEndpoint(rank);   // endpoint effectif (1 par defaut si binding 64 bits sans endpoint)
       if (action.startsWith("ZBON*")) {
-        zbSwitch.lightOn(full_device_array[rank].bound_device.endpoint, full_device_array[rank].bound_device.ieee_addr);
+        zbSwitch.lightOn(ep, full_device_array[rank].bound_device.ieee_addr);
         log_to_wifi("Zigbee: "+label+" ON");
       } else if (action.startsWith("ZBOFF*")) {
-        zbSwitch.lightOff(full_device_array[rank].bound_device.endpoint, full_device_array[rank].bound_device.ieee_addr);
+        zbSwitch.lightOff(ep, full_device_array[rank].bound_device.ieee_addr);
         log_to_wifi("Zigbee: "+label+" OFF");
       } else {
-        zbSwitch.lightToggle(full_device_array[rank].bound_device.endpoint, full_device_array[rank].bound_device.ieee_addr);
+        zbSwitch.lightToggle(ep, full_device_array[rank].bound_device.ieee_addr);
         log_to_wifi("Zigbee: "+label+" TOGGLE");
       }
     }

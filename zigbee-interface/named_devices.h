@@ -11,6 +11,9 @@
      du protocole / crontab), non purement numerique (ambigu avec un rang).
 
    28/11/2026 : V1.0 creation
+   28/11/2026 : V1.1 endpoint 255 (0xFF) de la table de binding ZDO -> endpoint effectif 1 par
+                defaut (getCmdEndpoint) + commande ZBSETEP*<rang>,<ep> pour forcer l'endpoint ;
+                matching isDevExists tolérant au endpoint 255
 */
 #ifndef NAMED_DEVICES_H
 #define NAMED_DEVICES_H
@@ -92,11 +95,16 @@ void loadNamedDevices() {
   if (xTrace) { Serial.printf("loadNamedDevices: %d device(s) en NVS\n", nb_full_device_array); }
 }
 
-int isDevExists(uint8_t endpoint, esp_zb_ieee_addr_t IeeeAdr) { // return rank n if Device exists in full_device_array, else return -1
+// return rank n if Device exists in full_device_array, else return -1
+// matching sur l'ieee (cle stable) ; l'endpoint est tolérant a la valeur 255 (0xFF)
+// renvoyee par la table de binding ZDO pour les bindings 64 bits.
+int isDevExists(uint8_t endpoint, esp_zb_ieee_addr_t IeeeAdr) {
   for (int r = 0; r < Max_Device; r++) {
     if (isSlotUsed(r)
-        && full_device_array[r].bound_device.endpoint == endpoint
-        && memcmp(full_device_array[r].bound_device.ieee_addr, IeeeAdr, 8) == 0) {
+        && memcmp(full_device_array[r].bound_device.ieee_addr, IeeeAdr, 8) == 0
+        && (endpoint == 0 || endpoint == 255
+            || full_device_array[r].bound_device.endpoint == 255
+            || full_device_array[r].bound_device.endpoint == endpoint)) {
       return r;
     }
   }
@@ -182,6 +190,21 @@ int resolveTarget(const String &cible) {
   return -1;
 }
 
+// endpoint effectif pour les commandes ZCL : 1 par defaut si l'entree vaut 0/255
+// (la table de binding ZDO renvoie dst_endp=0xFF pour les bindings 64 bits)
+uint8_t getCmdEndpoint(int rank) {
+  uint8_t ep = full_device_array[rank].bound_device.endpoint;
+  return (ep == 0 || ep == 255) ? 1 : ep;
+}
+
+// force l'endpoint d'un device (commande ZBSETEP), persiste en NVS
+bool setDeviceEndpoint(int rank, uint8_t ep) {
+  if (!isSlotUsed(rank) || ep == 0 || ep == 255) { return false; }
+  full_device_array[rank].bound_device.endpoint = ep;
+  storeNamedDevice(rank);
+  return true;
+}
+
 // Synchro ADDITIVE des boundDevices de la stack zigbee vers full_device_array
 void syncBoundDevices() {
   std::list<zb_device_params_t *> boundDevices = zbSwitch.getBoundDevices();
@@ -192,7 +215,14 @@ void syncBoundDevices() {
       rank = addDevice(device->endpoint, device->ieee_addr, "");
     }
     if (rank != -1) {
-      full_device_array[rank].bound_device.short_addr = device->short_addr; // short_addr volatile, RAM seulement
+      // n'ecrase jamais une valeur reelle (ou saisie via ZBSETEP) par le placeholder 255
+      if (device->endpoint != 0 && device->endpoint != 255
+          && (full_device_array[rank].bound_device.endpoint == 0 || full_device_array[rank].bound_device.endpoint == 255)) {
+        full_device_array[rank].bound_device.endpoint = device->endpoint; // RAM seulement
+      }
+      if (device->short_addr != 0xFFFF) {
+        full_device_array[rank].bound_device.short_addr = device->short_addr; // short_addr volatile, RAM seulement
+      }
     }
   }
 }

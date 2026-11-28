@@ -36,11 +36,17 @@ Commandes reçues sur la liaison série (format `SRC;ACTION`, ex. depuis WIFI) :
 |---|---|---|
 | `ZBNAMES*` | liste des devices connus (NVS) + état bound | `SENDNAMES*<nb>` puis `SENDDEV*<rang>,<ep>,<ieee_hex>,<nom>,<present>` |
 | `ZBSETNAME*<rang>,<nom>` | nomme/modifie un device (persisté en NVS) | `SENDDEV*...` ou `DEVNAME*ERR,<code>,<rang>` |
+| `ZBSETEP*<rang>,<ep>` | force l'endpoint du device (persisté en NVS, 1..254) | `SENDDEV*...` ou `DEVNAME*ERR,BAD_EP,<rang>` |
 | `ZBDELNAME*<rang>` | efface le nom (garde l'entrée NVS) | `SENDDEV*...` |
 | `ZBDELDEV*<rang>` | supprime le device (RAM + NVS) | `DEVNAME*OK,DELDEV,<rang>` |
 | `ZBON*<cible>` / `ZBOFF*<cible>` / `ZBTOG*<cible>` | commande on/off/toggle, `cible` = nom logique ou rang | log `DISPLAY*` vers WIFI, `DEVNAME*ERR,NOT_FOUND,<cible>` si inconnu |
 
-Codes d'erreur `DEVNAME*ERR` : `NO_DEV`, `BAD_NAME`, `NAME_EXISTS`, `NOT_FOUND`.
+Codes d'erreur `DEVNAME*ERR` : `NO_DEV`, `BAD_NAME`, `NAME_EXISTS`, `NOT_FOUND`, `BAD_EP`.
+
+> **Note endpoint** : la table de binding ZDO renvoie `dst_endp = 0xFF` (255) et
+> `short_addr = 0xFFFF` pour les bindings 64 bits (IEEE). L'IEEE est donc la clé
+> fiable. Pour les commandes, si l'endpoint stocké vaut 255, l'endpoint effectif
+> utilisé est **1** par défaut ; `ZBSETEP*<rang>,<ep>` permet de forcer la valeur.
 
 ---
 
