@@ -8,3 +8,8 @@
 - [ ] **Déporter les fichiers .h dans domotic-common**
   - Déplacer les en-têtes du projet (`serial_management.h`, `named_devices.h`) dans le dépôt `Jack77-dev/domotic-common` (code commun `.h` pour dev Arduino) pour les partager avec les autres interfaces.
   - Adapter les `#include` de `zigbee-interface.ino` et `ZigbeeHandlers.cpp` en conséquence.
+
+- [ ] **Migration core arduino-esp32 4.x (à faire plus tard)**
+  - Le core 4.0.0 migre la librairie Zigbee vers ESP-Zigbee-SDK v2.x : `esp_zb_zcl_*` → `ezb_zcl_*`, `ESP_ZB_ZCL_*` → `EZB_ZCL_*`, `esp_zb_ieee_addr_t` → `ezb_ieee_addr_t`, et `Zigbee.begin(ZIGBEE_ROLE, true)` → `Zigbee.role(ZIGBEE_ROLE)` puis `Zigbee.begin()`.
+  - Renommer les types dans `zigbee-interface.ino`, `ZigbeeHandlers.cpp`, `named_devices.h` et adapter les signatures de callbacks (`onGlobalDefaultResponse`, handlers ZCL).
+  - En attendant : rester sur le core **3.3.x** (voir README « Prérequis »).
