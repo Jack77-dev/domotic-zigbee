@@ -1,4 +1,5 @@
 /* serial management
+  30/11/2026, version 1.3 : delai minimum de 50 ms entre le debut d'une ecriture Serial2 et la fin de l'ecriture precedente (anti-saturation)
   01/09/2026, version 1.2 : correction bug sur test saturation, ajout delai < 1sec
   13/07/2026, version 1.1
     ajout filtrage/cleaning du message recu
@@ -16,6 +17,25 @@
   Serial2.begin(115200, SERIAL_8N1, 4, 5);  // And configure Serial2 on pins RX=D4, TX=D5
 */
 long nb_read = 0; String last_msg_read=""; long last_read_time = 0; long nb_appels = 0; long nb_write = 0; 
+
+/* delai minimum entre le debut d'une ecriture sur Serial2 et la fin de l'ecriture precedente
+   (evite de saturer Serial2 avec une salve de messages) */
+#define SERIAL2_MIN_DELAY_MS 50
+unsigned long serial2_last_write_end = 0;   // millis() de la fin de la derniere ecriture Serial2
+bool serial2_deja_ecrit = false;
+
+// ecriture pacee sur Serial2 : attend si besoin que SERIAL2_MIN_DELAY_MS se soient ecoulees depuis la fin de la derniere ecriture
+void serial2_write(const String &texte) {
+  unsigned long maintenant = millis();
+  if (serial2_deja_ecrit && (maintenant - serial2_last_write_end) < SERIAL2_MIN_DELAY_MS) {
+    delay(SERIAL2_MIN_DELAY_MS - (maintenant - serial2_last_write_end));
+  }
+  Serial2.print(texte);
+  Serial2.flush();
+  serial2_last_write_end = millis();   // memorise la fin de cette ecriture
+  serial2_deja_ecrit = true;
+}
+
 /* doc : serial_read(int param)
   module de lecture des ports serie, peut lire serial, serial1, serial2 selon le parametre recu.
   - la lecture se fait jusqu'au caractere NewLine
@@ -65,7 +85,7 @@ String serial_read(int param) {
 
   // serial network management
   if ( SRC != MySerialName & DST != MySerialName ) {
-    Serial2.print(message_lu+'\n');   // propager le message sur serial network
+    serial2_write(message_lu+'\n');   // propager le message sur serial network
     if (xTrace) { Serial.print("Propagation du message lu : "); Serial.println(message_lu); }
     }
   if ( DST == MySerialName || DST == "*" ) { return (message_lu.substring(SrcStart,lg-2)); }       // consommer le message lu "SRC;ACTION"
@@ -89,5 +109,5 @@ void serial_write(String message) {
   if ( lgOut>99 ) { lgOut+=1; }
   Texte = "D;"+String(lgOut)+Texte+'\n';
   if (xTrace) { Serial.print("Output=");Serial.print(Texte); }
-  Serial2.print(Texte);Serial2.flush();
+  serial2_write(Texte);
 }

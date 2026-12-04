@@ -1,0 +1,7 @@
+# Configuration arduino-cli du sketch zigbee-interface (ESP32-C6 #1, gateway Zigbee ZCZR)
+# fqbn de base : esp32:esp32:esp32c6
+# directives Zigbee ajoutées (cf. ci.json -> fqbn_append ; nécessite un core arduino-esp32 avec CONFIG_ZB_ENABLED=y)
+# CDCOnBoot=cdc : "USB CDC On Boot" = Enabled -> Serial passe par l'USB natif (COM3),
+# sinon Serial = UART0 sur broches GPIO et les logs n'apparaissent pas sur COM3
+default_fqbn: esp32:esp32:esp32c6:PartitionScheme=zigbee_zczr,ZigbeeMode=zczr,CDCOnBoot=cdc
+default_port: COM3
