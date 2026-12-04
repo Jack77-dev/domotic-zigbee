@@ -12,7 +12,7 @@ Basé sur l'exemple Espressif `Zigbee_On_Off_MultiSwitch` (JC V2), renommé en `
   ```
   (sous Arduino IDE : gestionnaire de cartes → sélectionner la version 3.3.x)
   Le core 4.0.0 renomme l'API Zigbee (`esp_zb_zcl_*` → `ezb_*`, `Zigbee.begin(role, erase)` → `Zigbee.role(role)` + `Zigbee.begin()`) et casse ce sketch — migration prévue, voir `zigbee-interface/TODO.md`.
-- Options de build Zigbee (déjà dans `zigbee-interface/sketch.yaml` et `ci.json`) : `PartitionScheme=zigbee_zczr,ZigbeeMode=zczr` (nécessite `CONFIG_ZB_ENABLED=y`).
+- Options de build (déjà dans `zigbee-interface/sketch.yaml` et `ci.json`) : `PartitionScheme=zigbee_zczr,ZigbeeMode=zczr` (Zigbee ZCZR, nécessite `CONFIG_ZB_ENABLED=y`) + `CDCOnBoot=cdc` (« USB CDC On Boot » : `Serial` sur l'USB natif COM3, sinon logs invisibles sur COM3).
 - Port COM : `COM3` (dans `zigbee-interface/sketch.yaml`).
 
 ## Structure
