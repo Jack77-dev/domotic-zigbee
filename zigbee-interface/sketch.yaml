@@ -2,4 +2,4 @@
 # fqbn de base : esp32:esp32:esp32c6
 # directives Zigbee ajoutées (cf. ci.json -> fqbn_append ; nécessite un core arduino-esp32 avec CONFIG_ZB_ENABLED=y)
 default_fqbn: esp32:esp32:esp32c6:PartitionScheme=zigbee_zczr,ZigbeeMode=zczr
-default_port: COM4
+default_port: COM3
