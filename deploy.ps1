@@ -13,8 +13,8 @@ Get-Process -ErrorAction SilentlyContinue |
     Where-Object { $_.ProcessName -match '^(arduino-cli|putty|teraterm)$' } |
     Stop-Process -Force -ErrorAction SilentlyContinue
 
-# 2. Compiler et téléverser le sketch (le port COM est lu automatiquement depuis sketch.yaml)
-arduino-cli compile --fqbn esp32:esp32:esp32c6 --upload $sketch
+# 2. Compiler et téléverser le sketch (port COM lu depuis sketch.yaml ; directives Zigbee ZCZR depuis ci.json)
+arduino-cli compile --fqbn esp32:esp32:esp32c6:PartitionScheme=zigbee_zczr,ZigbeeMode=zczr --upload $sketch
 if ($LASTEXITCODE -ne 0) {
     Write-Warning "Echec compile/upload (code $LASTEXITCODE). Si blocage sur 'Connecting...' : appuyer sur le bouton BOOT de la carte (max 2 essais)."
     exit $LASTEXITCODE
