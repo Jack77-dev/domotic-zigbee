@@ -1,6 +1,6 @@
 # TODO — Améliorations à apporter (zigbee-interface)
 
-- [ ] **serial_management.h — délai minimum entre deux écritures sur Serial2**
+- [x] **serial_management.h — délai minimum entre deux écritures sur Serial2** (fait : `serial2_write()`, `SERIAL2_MIN_DELAY_MS = 50 ms`)
   - Ajouter un délai minimum (ex. 50 ms) entre le début d'écriture d'un message et la fin de l'écriture précédente dans `serial_write()` (qui se termine par `Serial2.print(Texte); Serial2.flush();`).
   - But : éviter de saturer Serial2 avec une salve de messages (le contrôle de saturation actuel ne porte que sur la lecture, ligne ~49).
   - Piste : mémoriser `millis()` à la fin de chaque écriture (après le `flush()`, variable globale `last_write_end`) et, en début de `serial_write()`, attendre que `millis() - last_write_end >= 50 ms` avant d'écrire.
